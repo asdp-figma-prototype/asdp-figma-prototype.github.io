@@ -100,6 +100,14 @@
   }
   const when = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
   const roots = () => { const g = fit(); return g ? comments.filter(c => !c.parent && c.meta && c.meta.node_id === g.id) : []; };
+  // Figma stores an area comment by its PIN corner (node_offset), the area reaching away from it
+  function region(m) {
+    const o = m.node_offset || { x: 0, y: 0 };
+    if (!m.region_width) return { x: o.x, y: o.y, w: 0, h: 0, px: o.x, py: o.y };
+    const w = m.region_width, h = m.region_height, k = m.comment_pin_corner || 'bottom-right';
+    const x = k.endsWith('right') ? o.x - w : o.x, y = k.startsWith('bottom') ? o.y - h : o.y;
+    return { x, y, w, h, px: o.x, py: o.y };
+  }
   const replies = id => comments.filter(c => c.parent === id).sort((a, b) => a.at < b.at ? -1 : 1);
 
   // ---------- drawing ----------
@@ -111,14 +119,13 @@
     if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment. C or Esc leaves comment mode.' : 'Loading the board size...'));
     if (!g) return;
     for (const c of roots()) {
-      const o = c.meta.node_offset || { x: 0, y: 0 }, r = c.meta.region_width ? c.meta : null;
-      const px = r ? o.x + r.region_width : o.x, py = r ? o.y + r.region_height : o.y;
-      const [X, Y] = toScreen(g, px, py);
+      const r = region(c.meta);
+      const [X, Y] = toScreen(g, r.px, r.py);
       const p = $('div', 'pin' + (isDone(c) ? ' done' : '') + (openId === c.id ? ' sel' : ''), esc((split(c).who || '?').slice(0, 1).toUpperCase()));
       p.style.left = X + 'px'; p.style.top = Y + 'px'; p.title = split(c).text.slice(0, 80);
       p.onmousedown = e => e.stopPropagation();
       p.onclick = e => { e.stopPropagation(); openId = openId === c.id ? '' : c.id; draw(); };
-      if (r && openId === c.id) area(g, o.x, o.y, r.region_width, r.region_height);
+      if (r.w && openId === c.id) area(g, r.x, r.y, r.w, r.h);
       layer.appendChild(p);
       if (openId === c.id) thread(c, X, Y);
     }
@@ -155,7 +162,7 @@
     const box = $('div', 'box'), nf = nameField(box);
     const send = () => {
       const who = author(nf), text = t.value.trim(); if (!who || !text) return;
-      const body = { action: 'comment', frameId: g.id, x: Math.round(x), y: Math.round(y), message: who + ': ' + text };
+      const body = { action: 'comment', frameId: g.id, x: Math.round(x + w), y: Math.round(y + h), message: who + ': ' + text };   // area: pin = bottom-right corner
       if (w) Object.assign(body, { w: Math.round(w), h: Math.round(h) });
       post(body).then(d => { openId = d.id; return load(true); }).catch(() => {});
     };
@@ -180,7 +187,7 @@
       const ed = $('button', '', 'Edit');
       ed.onclick = () => { const s = split(c); t.value = s.text; t.focus();
         go.textContent = 'Save'; go.onclick = () => { const text = t.value.trim(); if (!text) return;
-          const m = c.meta, body = { action: 'comment', frameId: m.node_id, x: m.node_offset.x, y: m.node_offset.y, message: s.who + ': ' + text };
+          const m = c.meta, rg = region(m), body = { action: 'comment', frameId: m.node_id, x: rg.x + rg.w, y: rg.y + rg.h, message: s.who + ': ' + text };
           if (m.region_width) Object.assign(body, { w: m.region_width, h: m.region_height });
           post(body).then(d => post({ action: 'delete', id: c.id }).then(() => { openId = d.id; return load(true); })).catch(() => {}); }; };
       acts.appendChild(ed);
