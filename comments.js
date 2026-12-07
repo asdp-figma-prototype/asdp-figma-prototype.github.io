@@ -30,6 +30,7 @@
     #cm .acts button:hover { background: #2c2c2c; color: #fff; } #cm .acts .go { background: #F5C518; color: #111; }
     body.cpanel .view { width: calc(100% - 360px); }
     body.cpanel #cm { right: 360px; }
+    body.cpanel #note { right: 370px; }
     #cp { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; z-index: 6; display: none; overflow: auto; box-sizing: border-box;
       padding: 12px 10px 24px; background: #101010; border-left: 1px solid #262626; color: #ddd; font: 13px/1.4 system-ui, sans-serif; }
     body.cpanel #cp { display: block; }
