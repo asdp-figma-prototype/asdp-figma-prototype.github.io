@@ -92,7 +92,7 @@
     const s = document.createElement('button'); s.id = 'stat'; s.title = 'What is updated, presented and reviewed';
     s.onclick = () => { document.body.classList.toggle('panel'); if (document.body.classList.contains('panel')) load(); };
     bar.appendChild(s);
-    const c = document.createElement('button'); c.id = 'cmt'; c.textContent = 'Comment';
+    const c = document.createElement('button'); c.id = 'cmt'; c.innerHTML = 'Comments<span class="sw"></span>'; c.title = 'Show or hide all comments (C: comment mode)';
     c.title = 'All comments of the prototype. C = comment mode: click a spot or drag an area, type, Enter.';
     c.onclick = () => window.PVC && window.PVC.panel();
     bar.appendChild(c);
@@ -289,6 +289,6 @@
     active: () => views[location.hash.slice(1)] || null };
 }
 </script>
-<script src="comments.js?v=6"></script>
+<script src="comments.js?v=7"></script>
 </body>
 </html>

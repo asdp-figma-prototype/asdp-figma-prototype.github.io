@@ -11,8 +11,13 @@
 
   const css = $('style', '', `
     #cm { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; }
-    body.cmode #cm { display: block; }
-    body.cmode #cmt { color: #fff; background: #262626; }
+    body.cpanel #cm { display: block; pointer-events: none; cursor: default; }   /* panel open: pins show, the prototype stays clickable */
+    body.cpanel #cm .pin, body.cpanel #cm .box { pointer-events: auto; }
+    body.cmode #cm { display: block; pointer-events: auto; cursor: crosshair; }
+    body.cpanel #bar { opacity: 1; }
+    #cmt .sw { display: inline-block; position: relative; width: 24px; height: 13px; margin-left: 8px; border-radius: 7px; background: #3a3a3a; vertical-align: -2px; transition: background .15s; }
+    #cmt .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 9px; height: 9px; border-radius: 5px; background: #999; transition: left .15s, background .15s; }
+    body.cpanel #cmt { color: #fff; } body.cpanel #cmt .sw { background: #F5C518; } body.cpanel #cmt .sw::after { left: 13px; background: #111; }
     #cm .pin { position: absolute; width: 26px; height: 26px; margin: -26px 0 0 0; border-radius: 13px 13px 13px 2px; background: #F5C518; color: #111;
       font: 600 12px/26px system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
     #cm .pin.done { background: #555; color: #ddd; }
@@ -76,7 +81,7 @@
   }
   function load(fresh) {
     return fetch(PV.STORE_URL + '?action=comments&file=' + encodeURIComponent(PV.cfg.file) + (fresh ? '&fresh=1' : ''))
-      .then(r => r.json()).then(d => { if (!d.ok) throw d.error; comments = d.comments; loaded = true; if (on) draw(); tree(); })
+      .then(r => r.json()).then(d => { if (!d.ok) throw d.error; comments = d.comments; loaded = true; draw(); tree(); })
       .catch(e => PV.say('Comments could not load' + (e ? ': ' + e : ''), true));
   }
   function post(body) {
@@ -98,10 +103,12 @@
   const replies = id => comments.filter(c => c.parent === id).sort((a, b) => a.at < b.at ? -1 : 1);
 
   // ---------- drawing ----------
+  const showing = () => on || document.body.classList.contains('cpanel');
   function draw() {
     layer.innerHTML = '';
+    if (!showing()) return;
     const g = fit();
-    layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment. Esc leaves comment mode.' : 'Loading the board size...'));
+    if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment. C or Esc leaves comment mode.' : 'Loading the board size...'));
     if (!g) return;
     for (const c of roots()) {
       const o = c.meta.node_offset || { x: 0, y: 0 }, r = c.meta.region_width ? c.meta : null;
@@ -202,7 +209,7 @@
   function tree() {
     const btn = document.getElementById('cmt');
     const all = comments.filter(c => !c.parent), open = all.filter(c => !isDone(c));
-    if (btn) btn.textContent = open.length ? 'Comments ' + open.length : 'Comments';
+    if (btn) btn.innerHTML = (open.length ? 'Comments ' + open.length : 'Comments') + '<span class="sw"></span>';
     if (!document.body.classList.contains('cpanel')) return;
     const map = boards(), groups = {};
     for (const c of all) {
@@ -259,7 +266,8 @@
     document.body.classList.toggle('cpanel', open);
     clearInterval(ppoll);
     if (open) { tree(); load(); ppoll = setInterval(() => load(), 30000); }
-    if (on) setTimeout(draw, 50);       // the board shrinks or grows with the panel
+    else openId = '';
+    tree(); setTimeout(() => needFrame().then(draw), 50);   // the board shrinks or grows with the panel
   }
 
   // ---------- comment mode ----------
@@ -285,16 +293,19 @@
     document.body.classList.toggle('cmode', on); document.body.classList.remove('panel'); openId = '';
     clearInterval(poll);
     if (on) { draw(); needFrame().then(() => { draw(); return load(); }); poll = setInterval(() => load(), 30000); }
-    else { layer.innerHTML = ''; tree(); }
+    else { draw(); tree(); }
   }
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('textarea, input')) return;
     if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); }
-    if (e.key === 'Escape' && on) toggle(false);
+    if (e.key === 'Escape') { if (on) toggle(false); else if (openId) { openId = ''; draw(); } }
   });
   // keep the keyboard on this page so C works after clicking into the prototype (the prototype itself needs no keys)
   addEventListener('blur', () => setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') a.blur(); }, 0));
-  addEventListener('resize', () => on && draw());
+  addEventListener('resize', () => draw());
+  let seen = '';                          // the prototype moved to another board or tab: redraw its pins
+  setInterval(() => { if (!showing()) return; const v = PV.active(), k = v ? location.hash + '|' + v.current : '';
+    if (k !== seen) { seen = k; needFrame().then(() => { if (openId && !roots().some(c => c.id === openId)) openId = ''; draw(); }); } }, 300);
   window.PVC = { toggle, panel, reload: () => load(true) };
   setTimeout(() => load(), 3000);         // fill the count on the Comments button
 })();
