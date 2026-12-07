@@ -189,9 +189,14 @@
   // ---------- side panel: every comment of the prototype, app > board > thread ----------
   const fold = JSON.parse(localStorage.getItem('pv-fold') || '{}');
   const isOpen = (k, def) => (k in fold ? fold[k] : def);
-  function boards() {                     // board id -> { app, name } from the tracked changes (every current board has one)
-    const m = {}; for (const r of Object.values(PV.reg || {})) if (r && r.frameId && r.app) m[r.frameId] = { app: r.app, name: r.frame };
-    for (const a of PV.cfg.apps) if (!m[a.node]) m[a.node] = { app: a.key, name: a.label + ' start' };
+  let BJ = { pages: {}, boards: {} };      // boards.json: every board of the six pages (Claude regenerates it from Figma)
+  fetch('boards.json', { cache: 'no-store' }).then(r => r.json()).then(d => { BJ = d;
+    for (const [id, b] of Object.entries(d.boards)) if (!frames[id]) frames[id] = { w: b[2], h: b[3] }; tree(); }).catch(() => {});
+  function boards() {                     // node id -> { app, name, old }
+    const m = {};
+    for (const [id, b] of Object.entries(BJ.boards || {})) m[id] = { app: b[0], name: b[1], old: !!b[4] };
+    for (const [id, app] of Object.entries(BJ.pages || {})) m[id] = { app, name: 'On the page, not on a board', old: true };
+    for (const r of Object.values(PV.reg || {})) if (r && r.frameId && r.app && !m[r.frameId]) m[r.frameId] = { app: r.app, name: r.frame, old: false };
     return m;
   }
   function tree() {
@@ -203,7 +208,7 @@
     for (const c of all) {
       const node = c.meta && c.meta.node_id, b = node && map[node];
       const app = b ? b.app : 'other', board = node || 'none';
-      ((groups[app] = groups[app] || {})[board] = groups[app][board] || { name: b ? b.name : (node ? 'Board ' + node : 'Not on a board'), list: [] }).list.push(c);
+      ((groups[app] = groups[app] || {})[board] = groups[app][board] || { name: b ? b.name : (node ? 'Board ' + node : 'Not on a board'), old: b ? b.old : true, list: [] }).list.push(c);
     }
     let h = '<div class="hd"><b>Comments</b><span>' + open.length + ' open</span><button title="Close">×</button></div>' +
       (loaded ? '' : '<div class="note">Loading comments...</div>') + (loaded && !all.length ? '<div class="note">No comments yet. Press C, then click or drag on the board.</div>' : '');
@@ -212,17 +217,24 @@
       const g = groups[key]; if (!g) continue;
       const n = Object.values(g).reduce((s, b) => s + b.list.filter(c => !isDone(c)).length, 0);
       h += '<div class="fold app' + (isOpen('a|' + key, true) ? ' open' : '') + '" data-f="a|' + esc(key) + '"><i>▶</i>' + esc(label) + '<span class="n">' + n + '</span></div><div class="kids">';
-      for (const [bid, b] of Object.entries(g).sort((x, y) => String(x[1].name).localeCompare(String(y[1].name), undefined, { numeric: true }))) {
+      const boardHtml = ([bid, b]) => {
         const list = b.list.slice().sort((x, y) => (isDone(x) - isDone(y)) || (x.at < y.at ? 1 : -1));
-        h += '<div class="fold board' + (isOpen('b|' + bid, false) ? ' open' : '') + '" data-f="b|' + esc(bid) + '"><i>▶</i>' + esc(b.name) +
+        let o = '<div class="fold board' + (isOpen('b|' + bid, false) ? ' open' : '') + '" data-f="b|' + esc(bid) + '"><i>▶</i>' + esc(b.name) +
           '<span class="n">' + list.filter(c => !isDone(c)).length + '/' + list.length + '</span></div><div class="kids">';
         for (const c of list) {
           const s = split(c), rn = replies(c.id).length;
-          h += '<div class="item' + (isDone(c) ? ' done' : '') + '" data-id="' + esc(c.id) + '"><div class="av">' + esc((s.who || '?').slice(0, 1).toUpperCase()) +
+          o += '<div class="item' + (isDone(c) ? ' done' : '') + '" data-id="' + esc(c.id) + '"><div class="av">' + esc((s.who || '?').slice(0, 1).toUpperCase()) +
             '</div><div class="tx"><div class="t1"><b>' + esc(s.who) + '</b> ' + esc(s.text) + '</div><div class="t2">' + esc(when(c.at)) +
             (rn ? ' · ' + rn + (rn > 1 ? ' replies' : ' reply') : '') + (isDone(c) ? ' · done' : '') + '</div></div></div>';
         }
-        h += '</div>';
+        return o + '</div>';
+      };
+      const byName = (x, y) => String(x[1].name).localeCompare(String(y[1].name), undefined, { numeric: true });
+      const cur = Object.entries(g).filter(([, b]) => !b.old).sort(byName), olds = Object.entries(g).filter(([, b]) => b.old).sort(byName);
+      h += cur.map(boardHtml).join('');
+      if (olds.length) {
+        const k = 'o|' + key, n2 = olds.reduce((s2, [, b]) => s2 + b.list.length, 0);
+        h += '<div class="fold board' + (isOpen(k, false) ? ' open' : '') + '" data-f="' + esc(k) + '"><i>▶</i><span style="color:#888">Old boards</span><span class="n">' + n2 + '</span></div><div class="kids" style="padding-left:14px">' + olds.map(boardHtml).join('') + '</div>';
       }
       h += '</div>';
     }
