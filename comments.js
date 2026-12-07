@@ -3,8 +3,8 @@
 // through the store script (Code.gs, which holds the Figma token). Comments made in Figma show here too.
 // C or the Comment button: comment mode. Click a spot or drag an area, type, Enter. Click a pin: thread, reply, Done, Edit, Delete.
 (() => {
-  const PV = window.PV; if (!PV || !PV.EDIT) return;
-  const KEY = localStorage.getItem('pv-key') || '';
+  const PV = window.PV; if (!PV || !PV.ROLE) return;   // loaded by index.html only after the store confirmed the personal link
+  const KEY = PV.KEY, OWNER = PV.ROLE === 'owner', ME = PV.NAME;
   const PAD = 48;                       // Figma "contain" scaling leaves 48 px around the board (measured 7 Dec at two window sizes)
   const $ = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
   const esc = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -78,11 +78,11 @@
 
   function needFrame() {
     const v = PV.active(); if (!v || frames[v.current]) return Promise.resolve();
-    return fetch(PV.STORE_URL + '?action=frames&file=' + encodeURIComponent(PV.cfg.file) + '&ids=' + encodeURIComponent(v.current))
+    return fetch(PV.STORE_URL + '?action=frames&key=' + encodeURIComponent(KEY) + '&file=' + encodeURIComponent(PV.cfg.file) + '&ids=' + encodeURIComponent(v.current))
       .then(r => r.json()).then(d => { if (d.ok) { Object.assign(frames, d.frames); localStorage.setItem('pv-frames', JSON.stringify(frames)); } else PV.say('Board size not found: ' + d.error, true); });
   }
   function load(fresh) {
-    return fetch(PV.STORE_URL + '?action=comments&file=' + encodeURIComponent(PV.cfg.file) + (fresh ? '&fresh=1' : ''))
+    return fetch(PV.STORE_URL + '?action=comments&key=' + encodeURIComponent(KEY) + '&file=' + encodeURIComponent(PV.cfg.file) + (fresh ? '&fresh=1' : ''))
       .then(r => r.json()).then(d => { if (!d.ok) throw d.error; comments = d.comments; loaded = true; draw(); tree(); })
       .catch(e => PV.say('Comments could not load' + (e ? ': ' + e : ''), true));
   }
@@ -91,7 +91,7 @@
     return fetch(PV.STORE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify(Object.assign({ key: KEY, file: PV.cfg.file }, body)) })
       .then(r => r.json()).then(d => { if (!d.ok) throw d.error; PV.say('saved'); return d; })
-      .catch(e => { PV.say(e === 'key' ? 'Comments need the edit link with its key' : 'Not saved. Try again.', true); throw e; });
+      .catch(e => { PV.say(e === 'key' ? 'This personal link is no longer valid' : e === 'rights' ? 'Your link cannot do that' : 'Not saved. Try again.', true); throw e; });
   }
 
   // ---------- comment data ----------
@@ -145,19 +145,13 @@
     box.style.top = Math.min(innerHeight - h - 10, Math.max(56, Y - 10)) + 'px';
     box.onmousedown = e => e.stopPropagation(); box.onclick = e => e.stopPropagation();
   }
-  function nameField(box) {
-    if (localStorage.getItem('pv-name')) return null;
-    const n = $('input'); n.placeholder = 'Your first name, shown on the comment (asked once)'; box.appendChild(n); return n;
-  }
+  function nameField() { return null; }   // the name comes from the personal link (store script)
   function textBox(box, ph, send) {
     const t = $('textarea'); t.placeholder = ph; box.appendChild(t);
     t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') { openId = ''; draw(); } };
     return t;
   }
-  function author(nf) {
-    if (nf) { const v = nf.value.trim(); if (!v) { nf.focus(); return ''; } localStorage.setItem('pv-name', v); }
-    return localStorage.getItem('pv-name') || '';
-  }
+  function author() { return ME; }
 
   function compose(g, x, y, w, h, X, Y) {
     draw();
@@ -165,16 +159,16 @@
     const box = $('div', 'box'), nf = nameField(box);
     const send = () => {
       const who = author(nf), text = t.value.trim(); if (!who || !text) return;
-      const body = { action: 'comment', frameId: g.id, x: Math.round(x + w), y: Math.round(y + h), message: who + ': ' + (fc.classList.contains('on') ? '@Claude ' : '') + text };   // area: pin = bottom-right corner
+      const body = { action: 'comment', frameId: g.id, x: Math.round(x + w), y: Math.round(y + h), text: (fc && fc.classList.contains('on') ? '@Claude ' : '') + text };   // area: pin = bottom-right corner
       if (w) Object.assign(body, { w: Math.round(w), h: Math.round(h) });
       post(body).then(d => { openId = d.id; return load(true); }).catch(() => {});
     };
     const t = textBox(box, 'Add a comment', send);
     const acts = $('div', 'acts'), cancel = $('button', '', 'Cancel'), go = $('button', 'go', 'Post');
-    const fc = $('button', 'fc' + (localStorage.getItem('pv-fc') === '1' ? ' on' : ''), 'For Claude');
-    fc.title = 'Claude reads it, makes the change, replies here and marks it Done';
-    fc.onclick = () => { fc.classList.toggle('on'); localStorage.setItem('pv-fc', fc.classList.contains('on') ? '1' : '0'); t.focus(); };
-    cancel.onclick = () => draw(); go.onclick = send; acts.append(fc, cancel, go); box.appendChild(acts);
+    const fc = OWNER ? $('button', 'fc' + (localStorage.getItem('pv-fc') === '1' ? ' on' : ''), 'For Claude') : null;
+    if (fc) { fc.title = 'Claude reads it, makes the change, replies here and marks it Done';
+      fc.onclick = () => { fc.classList.toggle('on'); localStorage.setItem('pv-fc', fc.classList.contains('on') ? '1' : '0'); t.focus(); }; acts.append(fc); }
+    cancel.onclick = () => draw(); go.onclick = send; acts.append(cancel, go); box.appendChild(acts);
     place(box, X, Y); (nf || t).focus();
   }
 
@@ -183,22 +177,23 @@
     for (const m of [c, ...rs]) { const s = split(m); box.appendChild($('div', 'msg', '<span class="who">' + esc(s.who) + '</span><span class="when">' + esc(when(m.at)) + '</span><div>' + esc(s.text).replace(/\n/g, '<br>') + '</div>')); }
     const nf = nameField(box);
     const send = () => { const who = author(nf), text = t.value.trim(); if (!who || !text) return;
-      post({ action: 'comment', parent: c.id, message: who + ': ' + text }).then(() => load(true)).catch(() => {}); };
+      post({ action: 'comment', parent: c.id, text }).then(() => load(true)).catch(() => {}); };
     const t = textBox(box, 'Reply', send);
     const acts = $('div', 'acts');
-    const done = $('button', '', isDone(c) ? 'Reopen' : 'Done');
-    done.onclick = () => { if (c.resolved) return PV.say('Resolved in Figma: reopen it there', true); PV.save('cdone|' + c.id, isDone(c) ? '0' : '1', ''); setTimeout(() => { draw(); tree(); }, 50); };
-    acts.appendChild(done);
-    if (!rs.length && c.user) {           // edit = post the new text in the same place, then delete the old one (Figma has no edit)
+    if (OWNER) { const done = $('button', '', isDone(c) ? 'Reopen' : 'Done');
+      done.onclick = () => { if (c.resolved) return PV.say('Resolved in Figma: reopen it there', true); PV.save('cdone|' + c.id, isDone(c) ? '0' : '1', ''); setTimeout(() => { draw(); tree(); }, 50); };
+      acts.appendChild(done); }
+    const mine = split(c).who === ME && /^[^:\n]{1,40}: /.test(c.msg || '');
+    if (!rs.length && mine) {             // edit = post the new text in the same place, then the old one is deleted (Figma has no edit)
       const ed = $('button', '', 'Edit');
       ed.onclick = () => { const s = split(c); t.value = s.text; t.focus();
         go.textContent = 'Save'; go.onclick = () => { const text = t.value.trim(); if (!text) return;
-          const m = c.meta, rg = region(m), body = { action: 'comment', frameId: m.node_id, x: rg.x + rg.w, y: rg.y + rg.h, message: s.who + ': ' + text };
+          const m = c.meta, rg = region(m), body = { action: 'comment', frameId: m.node_id, x: rg.x + rg.w, y: rg.y + rg.h, text, replaces: c.id };
           if (m.region_width) Object.assign(body, { w: m.region_width, h: m.region_height });
-          post(body).then(d => post({ action: 'delete', id: c.id }).then(() => { openId = d.id; return load(true); })).catch(() => {}); }; };
+          post(body).then(d => { openId = d.id; return load(true); }).catch(() => {}); }; };
       acts.appendChild(ed);
     }
-    const del = $('button', '', 'Delete');
+    const del = $('button', '', 'Delete'); if (!OWNER && !mine) del.style.display = 'none';
     del.onclick = () => { if (del.dataset.sure) { post({ action: 'delete', id: c.id }).then(() => { openId = ''; return load(true); }).catch(() => {}); }
       else { del.dataset.sure = '1'; del.textContent = 'Delete: sure?'; } };
     const go = $('button', 'go', 'Reply'); go.onclick = send;

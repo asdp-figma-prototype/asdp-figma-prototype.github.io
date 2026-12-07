@@ -17,7 +17,7 @@
   #bar button.on { color: #fff; background: #262626; }
   #bar .n { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 3px; background: #F5C518; vertical-align: middle; }
   #stat, #cmt { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
-  body.edit #stat, body.edit #cmt { display: inline-block; }
+  body.edit #stat, body.edit #cmt, body.commenter #cmt { display: inline-block; }
   #stat .c { color: #F5C518; } #stat .ok { color: #34D27A; } #stat .bad { color: #ff8a8a; }
   #panel { position: fixed; top: 52px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
            display: none; padding: 12px 14px; border-radius: 9px; background: #121212; border: 1px solid #2a2a2a; }
@@ -49,8 +49,8 @@
 {
   // Fixed settings. CLIENT_ID comes from the Figma app "Prototype viewer", STORE_URL from the Apps Script web app.
   // Which Figma file and which applications: config.json next to this page.
-  // Saving is on only in browsers opened once with ?edit (stays on in that browser; ?view turns it off).
-  // Everyone else sees the saved marks and the tabs only; their clicks are not saved.
+  // Personal links: ?edit=<key> (the key stays in that browser; ?view removes it). The store script decides the rights:
+  // owner = saves marks, comments, Claude comments; commenter = comments only; no key = sees the saved marks and the tabs.
   const CLIENT_ID = 'EJ1137egWInLHat04eDTk7';
   const STORE_URL = 'https://script.google.com/macros/s/AKfycbym_1MEnjF4rDbMt1bv4UvA4fiKRAR8JtlnoEEsgCrjJS6UY9MjmZa7wo3TzjoU9Q0m/exec';
   const FIGMA = 'https://www.figma.com';
@@ -59,15 +59,16 @@
   const $ = id => document.getElementById(id);
   const bar = $('bar'), panel = $('panel'), note = $('note');
   const q = new URLSearchParams(location.search);
-  if (q.has('edit')) { localStorage.setItem('pv-edit', '1'); const k = q.get('edit'); if (k && k !== '1') localStorage.setItem('pv-key', k); }
-  if (q.has('view')) localStorage.removeItem('pv-edit');
+  if (q.has('edit')) { const k = q.get('edit'); if (k && k !== '1') localStorage.setItem('pv-key', k); }
+  if (q.has('view')) { localStorage.removeItem('pv-key'); localStorage.removeItem('pv-edit'); }
   if (q.has('edit') || q.has('view')) history.replaceState(null, '', location.pathname + location.hash);
-  const EDIT = localStorage.getItem('pv-edit') === '1';
-  document.body.classList.toggle('edit', EDIT);
+  localStorage.removeItem('pv-edit');
+  const KEY = localStorage.getItem('pv-key') || '';
+  let EDIT = false, ROLE = '', NAME = '';             // set by whoami below
 
   let noteT, sticky = false;
   function say(t, bad, keep) {                       // small note bottom right: errors stay, the rest fades
-    if (!EDIT && !bad) return;
+    if (!ROLE && !bad) return;
     note.textContent = t; note.className = bad ? 'err' : 'show'; sticky = !!keep;
     clearTimeout(noteT); if (!bad) noteT = setTimeout(() => { if (!sticky) note.className = ''; }, 2000);
   }
@@ -78,6 +79,13 @@
 
   fetch('config.json', { cache: 'no-store' }).then(r => r.json()).then(c => { cfg = c; start(); })
     .catch(() => say('config.json could not load', true));
+  if (KEY) fetch(STORE_URL + '?action=whoami&key=' + encodeURIComponent(KEY), { cache: 'no-store' }).then(r => r.json()).then(d => {
+    if (!d.ok) { localStorage.removeItem('pv-key'); return say('This personal link is no longer valid. Ask Ahmed for a new one.', true); }
+    ROLE = d.role; NAME = d.name; EDIT = ROLE === 'owner';
+    document.body.classList.toggle('edit', EDIT); document.body.classList.toggle('commenter', ROLE === 'commenter');
+    render();
+    const sc = document.createElement('script'); sc.src = 'comments.js?v=10'; document.body.appendChild(sc);
+  }).catch(() => say('Could not check your link. Reload the page.', true));
 
   function start() {
     document.title = cfg.title || 'Prototypes';
@@ -169,7 +177,7 @@
     pending[nodeId] = Date.now();
     render(); say('saving', false, true);
     fetch(STORE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ file: cfg.file, nodeId: "'" + nodeId, variantId: "'" + v, frameId: "'" + frameId }) })  // leading ' keeps ids as text in the sheet
+      body: JSON.stringify({ key: KEY, file: cfg.file, nodeId, variantId: v, frameId }) })
       .then(r => r.json()).then(d => { if (!d.ok) throw 0; if (marks[nodeId].v === v) say('saved'); })
       .catch(() => {
         if (marks[nodeId].v !== v) return;           // clicked again meanwhile
@@ -284,11 +292,10 @@
     const v = views[app.key];
     if (frameId && v.current !== frameId) { if (v.ready) send(v, 'NAVIGATE_TO_FRAME_AND_CLOSE_OVERLAYS', { nodeId: frameId }); else v.go = frameId; }
   }
-  window.PV = { STORE_URL, EDIT, say, views, go, save: (id, v, f) => save(id, v, f),
+  window.PV = { STORE_URL, KEY, get EDIT() { return EDIT; }, get ROLE() { return ROLE; }, get NAME() { return NAME; }, say, views, go, save: (id, v, f) => save(id, v, f),
     get cfg() { return cfg; }, get marks() { return marks; }, get reg() { return reg; },
     active: () => views[location.hash.slice(1)] || null };
 }
 </script>
-<script src="comments.js?v=9"></script>
 </body>
 </html>
