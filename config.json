@@ -6,7 +6,7 @@
     { "key": "timeline", "label": "Timeline", "node": "782:5" },
     { "key": "masterplan", "label": "Masterplan", "node": "614:123" },
     { "key": "book", "label": "Book", "node": "790:4" },
-    { "key": "rfid", "label": "RFID", "node": "791:717" },
+    { "key": "rfid", "label": "Development Offerings", "node": "791:717" },
     { "key": "operation", "label": "Build Your Operation", "node": "523:4" }
   ],
   "tag": { "updated": ["1485:38", "1485:44"], "presented": ["1485:50", "1485:56"] },
