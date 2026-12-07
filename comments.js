@@ -21,6 +21,8 @@
     #cm .pin { position: absolute; width: 26px; height: 26px; margin: -26px 0 0 0; border-radius: 13px 13px 13px 2px; background: #F5C518; color: #111;
       font: 600 12px/26px system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
     #cm .pin.done { background: #555; color: #ddd; }
+    #cm .pin.cl { background: #3AA0FF; color: #04121f; } #cp .item.cl .av { background: #3AA0FF; color: #04121f; }
+    #cm .acts .fc { margin-right: auto; } #cm .acts .fc.on { background: #3AA0FF; color: #04121f; }
     #cm .pin.sel { outline: 2px solid #fff; }
     #cm .area { position: absolute; border: 1.5px solid #F5C518; background: rgba(245,197,24,.08); pointer-events: none; }
     #cm .box { position: absolute; width: 300px; padding: 10px; border-radius: 9px; background: #141414; border: 1px solid #2f2f2f; color: #ddd;
@@ -98,6 +100,7 @@
     const m = /^([^:\n]{1,40}): ([\s\S]*)$/.exec(c.msg || '');
     return c.user && m ? { who: m[1], text: m[2] } : { who: c.user || '?', text: c.msg };
   }
+  const forClaude = c => /@claude/i.test(c.msg || '');   // "@Claude" anywhere = a job for Claude (he reads, applies, replies, marks Done)
   const when = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
   const roots = () => { const g = fit(); return g ? comments.filter(c => !c.parent && c.meta && c.meta.node_id === g.id) : []; };
   // Figma stores an area comment by its PIN corner (node_offset), the area reaching away from it
@@ -121,7 +124,7 @@
     for (const c of roots()) {
       const r = region(c.meta);
       const [X, Y] = toScreen(g, r.px, r.py);
-      const p = $('div', 'pin' + (isDone(c) ? ' done' : '') + (openId === c.id ? ' sel' : ''), esc((split(c).who || '?').slice(0, 1).toUpperCase()));
+      const p = $('div', 'pin' + (isDone(c) ? ' done' : forClaude(c) ? ' cl' : '') + (openId === c.id ? ' sel' : ''), esc((split(c).who || '?').slice(0, 1).toUpperCase()));
       p.style.left = X + 'px'; p.style.top = Y + 'px'; p.title = split(c).text.slice(0, 80);
       p.onmousedown = e => e.stopPropagation();
       p.onclick = e => { e.stopPropagation(); openId = openId === c.id ? '' : c.id; draw(); };
@@ -162,13 +165,16 @@
     const box = $('div', 'box'), nf = nameField(box);
     const send = () => {
       const who = author(nf), text = t.value.trim(); if (!who || !text) return;
-      const body = { action: 'comment', frameId: g.id, x: Math.round(x + w), y: Math.round(y + h), message: who + ': ' + text };   // area: pin = bottom-right corner
+      const body = { action: 'comment', frameId: g.id, x: Math.round(x + w), y: Math.round(y + h), message: who + ': ' + (fc.classList.contains('on') ? '@Claude ' : '') + text };   // area: pin = bottom-right corner
       if (w) Object.assign(body, { w: Math.round(w), h: Math.round(h) });
       post(body).then(d => { openId = d.id; return load(true); }).catch(() => {});
     };
     const t = textBox(box, 'Add a comment', send);
     const acts = $('div', 'acts'), cancel = $('button', '', 'Cancel'), go = $('button', 'go', 'Post');
-    cancel.onclick = () => draw(); go.onclick = send; acts.append(cancel, go); box.appendChild(acts);
+    const fc = $('button', 'fc' + (localStorage.getItem('pv-fc') === '1' ? ' on' : ''), 'For Claude');
+    fc.title = 'Claude reads it, makes the change, replies here and marks it Done';
+    fc.onclick = () => { fc.classList.toggle('on'); localStorage.setItem('pv-fc', fc.classList.contains('on') ? '1' : '0'); t.focus(); };
+    cancel.onclick = () => draw(); go.onclick = send; acts.append(fc, cancel, go); box.appendChild(acts);
     place(box, X, Y); (nf || t).focus();
   }
 
@@ -237,7 +243,7 @@
           '<span class="n">' + list.filter(c => !isDone(c)).length + '/' + list.length + '</span></div><div class="kids">';
         for (const c of list) {
           const s = split(c), rn = replies(c.id).length;
-          o += '<div class="item' + (isDone(c) ? ' done' : '') + '" data-id="' + esc(c.id) + '"><div class="av">' + esc((s.who || '?').slice(0, 1).toUpperCase()) +
+          o += '<div class="item' + (isDone(c) ? ' done' : forClaude(c) ? ' cl' : '') + '" data-id="' + esc(c.id) + '"><div class="av">' + esc((s.who || '?').slice(0, 1).toUpperCase()) +
             '</div><div class="tx"><div class="t1"><b>' + esc(s.who) + '</b> ' + esc(s.text) + '</div><div class="t2">' + esc(when(c.at)) +
             (rn ? ' · ' + rn + (rn > 1 ? ' replies' : ' reply') : '') + (isDone(c) ? ' · done' : '') + '</div></div></div>';
         }
