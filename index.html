@@ -16,8 +16,8 @@
   #bar button:hover { color: #fff; background: #1d1d1d; }
   #bar button.on { color: #fff; background: #262626; }
   #bar .n { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 3px; background: #F5C518; vertical-align: middle; }
-  #stat { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
-  body.edit #stat { display: inline-block; }
+  #stat, #cmt { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
+  body.edit #stat, body.edit #cmt { display: inline-block; }
   #stat .c { color: #F5C518; } #stat .ok { color: #34D27A; } #stat .bad { color: #ff8a8a; }
   #panel { position: fixed; top: 52px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
            display: none; padding: 12px 14px; border-radius: 9px; background: #121212; border: 1px solid #2a2a2a; }
@@ -92,6 +92,15 @@
     const s = document.createElement('button'); s.id = 'stat'; s.title = 'What is updated, presented and reviewed';
     s.onclick = () => { document.body.classList.toggle('panel'); if (document.body.classList.contains('panel')) load(); };
     bar.appendChild(s);
+    const c = document.createElement('button'); c.id = 'cmt'; c.textContent = 'Comment';
+    c.title = 'Open this board in Figma in a new tab, where C adds comments (Figma does not allow comments inside embeds)';
+    c.onclick = () => {
+      const app = cfg.apps.find(a => a.key === (location.hash.slice(1) || cfg.apps[0].key)) || cfg.apps[0];
+      const v = views[app.key], node = (v && v.current) || app.node;
+      window.open('https://www.figma.com/proto/' + encodeURIComponent(cfg.file) + '?node-id=' + node.replace(':', '-') +
+        '&starting-point-node-id=' + app.node.replace(':', '-') + '&scaling=contain', '_blank');
+    };
+    bar.appendChild(c);
     addEventListener('hashchange', route);
     route();
     load();
