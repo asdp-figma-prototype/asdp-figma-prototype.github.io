@@ -11,9 +11,16 @@
 
   const css = $('style', '', `
     #cm { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; }
+    #cbtn { position: fixed; right: 14px; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 7px; padding: 8px 14px 8px 11px;
+      border-radius: 20px; background: rgba(18,18,18,.92); border: 1px solid #333; color: #ddd; font: 600 13px system-ui, sans-serif; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0,0,0,.5); user-select: none; }
+    #cbtn:hover { color: #fff; border-color: #555; } #cbtn svg { width: 17px; height: 17px; }
+    #cbtn kbd { font: 11px system-ui; color: #888; border: 1px solid #444; border-radius: 4px; padding: 0 5px; }
+    body.cmode #cbtn { background: #F5C518; color: #111; border-color: #F5C518; } body.cmode #cbtn kbd { color: #333; border-color: #333; }
+    body.cpanel #cbtn { right: 374px; }
     body.cpanel #cm { display: block; pointer-events: none; cursor: default; }   /* panel open: pins show, the prototype stays clickable */
     body.cpanel #cm .pin, body.cpanel #cm .box { pointer-events: auto; }
-    body.cmode #cm { display: block; pointer-events: auto; cursor: crosshair; }
+    body.cmode #cm { display: block; pointer-events: auto; cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M2 26V12C2 6.5 6.5 2 12 2h4c5.5 0 10 4.5 10 10s-4.5 10-10 10H6z' fill='%23F5C518' stroke='%23111' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 2 26, crosshair; }
     body.cpanel #bar { opacity: 1; }
     #cmt .sw { display: inline-block; position: relative; width: 24px; height: 13px; margin-left: 8px; border-radius: 7px; background: #3a3a3a; vertical-align: -2px; transition: background .15s; }
     #cmt .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 9px; height: 9px; border-radius: 5px; background: #999; transition: left .15s, background .15s; }
@@ -67,11 +74,11 @@
   let loaded = false, on = false, comments = [], frames = JSON.parse(localStorage.getItem('pv-frames') || '{}'), openId = '', poll;
 
   // ---------- geometry: board coordinates <-> screen ----------
-  function fit() {
+  function fit() {                        // board -> screen, including the page zoom (index.html: v.z, v.px, v.py)
     const v = PV.active(); if (!v) return null;
     const f = frames[v.current]; if (!f) return null;
-    const R = v.el.getBoundingClientRect(), W = R.width, H = R.height, s = Math.min((W - 2 * PAD) / f.w, (H - 2 * PAD) / f.h);
-    return { id: v.current, s, ox: (W - f.w * s) / 2, oy: (H - f.h * s) / 2, w: f.w, h: f.h };
+    const W = v.el.offsetWidth, H = v.el.offsetHeight, s0 = Math.min((W - 2 * PAD) / f.w, (H - 2 * PAD) / f.h), z = v.z || 1;
+    return { id: v.current, s: s0 * z, ox: (v.px || 0) + (W - f.w * s0) / 2 * z, oy: (v.py || 0) + (H - f.h * s0) / 2 * z, w: f.w, h: f.h };
   }
   const toScreen = (g, x, y) => [g.ox + x * g.s, g.oy + y * g.s];
   const toBoard = (g, X, Y) => [Math.max(0, Math.min(g.w, (X - g.ox) / g.s)), Math.max(0, Math.min(g.h, (Y - g.oy) / g.s))];
@@ -119,7 +126,7 @@
     layer.innerHTML = '';
     if (!showing()) return;
     const g = fit();
-    if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment. C or Esc leaves comment mode.' : 'Loading the board size...'));
+    if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment · Ctrl + wheel: zoom · middle drag: move · C or Esc: leave' : 'Loading the board size...'));
     if (!g) return;
     for (const c of roots()) {
       const r = region(c.meta);
@@ -314,6 +321,14 @@
   let seen = '';                          // the prototype moved to another board or tab: redraw its pins
   setInterval(() => { if (!showing()) return; const v = PV.active(), k = v ? location.hash + '|' + v.current : '';
     if (k !== seen) { seen = k; needFrame().then(() => { if (openId && !roots().some(c => c.id === openId)) openId = ''; draw(); }); } }, 300);
-  window.PVC = { toggle, panel, reload: () => load(true) };
+  // floating Comment button (bottom right) and "Comment here" from the right click menu
+  const cbtn = $('div', '', '<svg viewBox="0 0 24 24"><path d="M3 21V11a8 8 0 0 1 8-8h2a8 8 0 0 1 0 16H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Comment <kbd>C</kbd>');
+  cbtn.id = 'cbtn'; cbtn.title = 'Comment mode: click a spot or drag an area'; cbtn.onclick = () => toggle(); document.body.appendChild(cbtn);
+  function commentAt(X, Y) {
+    if (!on) toggle(true);
+    needFrame().then(() => { const g = fit(); if (!g) return; const [x, y] = toBoard(g, X, Y); compose(g, x, y, 0, 0, X, Y); });
+  }
+  layer.addEventListener('contextmenu', e => { if (e.target.closest('.box')) return; e.preventDefault(); e.stopPropagation(); PV.openMenu(e.clientX, e.clientY); });
+  window.PVC = { toggle, panel, reload: () => load(true), redraw: () => draw(), commentAt };
   setTimeout(() => load(), 3000);         // fill the count on the Comments button
 })();
