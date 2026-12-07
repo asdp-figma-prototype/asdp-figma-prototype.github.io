@@ -130,7 +130,7 @@
   }
   function nameField(box) {
     if (localStorage.getItem('pv-name')) return null;
-    const n = $('input'); n.placeholder = 'Your name (asked once)'; box.appendChild(n); return n;
+    const n = $('input'); n.placeholder = 'Your first name, shown on the comment (asked once)'; box.appendChild(n); return n;
   }
   function textBox(box, ph, send) {
     const t = $('textarea'); t.placeholder = ph; box.appendChild(t);
