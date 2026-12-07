@@ -93,8 +93,8 @@
     s.onclick = () => { document.body.classList.toggle('panel'); if (document.body.classList.contains('panel')) load(); };
     bar.appendChild(s);
     const c = document.createElement('button'); c.id = 'cmt'; c.textContent = 'Comment';
-    c.title = 'Comment mode (C). Click a spot or drag an area, type, Enter. Esc leaves.';
-    c.onclick = () => window.PVC && window.PVC.toggle();
+    c.title = 'All comments of the prototype. C = comment mode: click a spot or drag an area, type, Enter.';
+    c.onclick = () => window.PVC && window.PVC.panel();
     bar.appendChild(c);
     addEventListener('hashchange', route);
     route();
@@ -278,8 +278,14 @@
   });
 
   // small API for comments.js
-  window.PV = { STORE_URL, EDIT, say, views, save: (id, v, f) => save(id, v, f),
-    get cfg() { return cfg; }, get marks() { return marks; },
+  function go(appKey, frameId) {                  // open an app tab and a board in it
+    const app = cfg.apps.find(a => a.key === appKey); if (!app) return;
+    location.hash = app.key; show(app);
+    const v = views[app.key];
+    if (frameId && v.current !== frameId) { if (v.ready) send(v, 'NAVIGATE_TO_FRAME_AND_CLOSE_OVERLAYS', { nodeId: frameId }); else v.go = frameId; }
+  }
+  window.PV = { STORE_URL, EDIT, say, views, go, save: (id, v, f) => save(id, v, f),
+    get cfg() { return cfg; }, get marks() { return marks; }, get reg() { return reg; },
     active: () => views[location.hash.slice(1)] || null };
 }
 </script>

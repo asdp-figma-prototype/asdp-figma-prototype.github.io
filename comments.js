@@ -28,18 +28,41 @@
     #cm .acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
     #cm .acts button { all: unset; cursor: pointer; padding: 3px 9px; border-radius: 6px; background: #222; color: #ccc; font-size: 12px; }
     #cm .acts button:hover { background: #2c2c2c; color: #fff; } #cm .acts .go { background: #F5C518; color: #111; }
+    body.cpanel .view { width: calc(100% - 360px); }
+    body.cpanel #cm { right: 360px; }
+    #cp { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; z-index: 6; display: none; overflow: auto; box-sizing: border-box;
+      padding: 12px 10px 24px; background: #101010; border-left: 1px solid #262626; color: #ddd; font: 13px/1.4 system-ui, sans-serif; }
+    body.cpanel #cp { display: block; }
+    #cp .hd { display: flex; align-items: center; gap: 8px; margin: 2px 4px 10px; }
+    #cp .hd b { flex: 1; font-size: 14px; color: #fff; } #cp .hd span { color: #888; font-size: 12px; }
+    #cp .hd button { all: unset; cursor: pointer; color: #888; padding: 0 6px; font-size: 16px; } #cp .hd button:hover { color: #fff; }
+    #cp .note { color: #777; font-size: 12px; margin: 0 4px 10px; }
+    #cp .fold { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 6px; cursor: pointer; user-select: none; }
+    #cp .fold:hover { background: #1a1a1a; }
+    #cp .fold i { font-style: normal; width: 12px; color: #888; font-size: 10px; transition: transform .15s; }
+    #cp .fold.open i { transform: rotate(90deg); }
+    #cp .fold .n { margin-left: auto; color: #888; font-size: 12px; }
+    #cp .app { color: #fff; font-weight: 600; } #cp .board { padding-left: 22px; color: #ccc; }
+    #cp .kids { display: none; } #cp .fold.open + .kids { display: block; }
+    #cp .item { display: flex; gap: 8px; padding: 6px 8px 6px 40px; border-radius: 6px; cursor: pointer; }
+    #cp .item:hover { background: #1a1a1a; } #cp .item.done { opacity: .45; }
+    #cp .item .av { flex: none; width: 20px; height: 20px; border-radius: 10px 10px 10px 2px; background: #F5C518; color: #111; font: 600 11px/20px system-ui; text-align: center; }
+    #cp .item.done .av { background: #555; color: #ddd; }
+    #cp .item .tx { flex: 1; min-width: 0; } #cp .item .t1 { color: #e6e6e6; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    #cp .item .t2 { color: #777; font-size: 11px; }
     #cm .hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 4px 12px; border-radius: 10px;
       background: rgba(0,0,0,.75); color: #ccc; font: 12px system-ui, sans-serif; pointer-events: none; }`);
   document.head.appendChild(css);
   const layer = $('div'); layer.id = 'cm'; document.body.appendChild(layer);
 
-  let on = false, comments = [], frames = JSON.parse(localStorage.getItem('pv-frames') || '{}'), openId = '', poll;
+  const panelEl = $('div'); panelEl.id = 'cp'; document.body.appendChild(panelEl);
+  let loaded = false, on = false, comments = [], frames = JSON.parse(localStorage.getItem('pv-frames') || '{}'), openId = '', poll;
 
   // ---------- geometry: board coordinates <-> screen ----------
   function fit() {
     const v = PV.active(); if (!v) return null;
     const f = frames[v.current]; if (!f) return null;
-    const W = innerWidth, H = innerHeight, s = Math.min((W - 2 * PAD) / f.w, (H - 2 * PAD) / f.h);
+    const R = v.el.getBoundingClientRect(), W = R.width, H = R.height, s = Math.min((W - 2 * PAD) / f.w, (H - 2 * PAD) / f.h);
     return { id: v.current, s, ox: (W - f.w * s) / 2, oy: (H - f.h * s) / 2, w: f.w, h: f.h };
   }
   const toScreen = (g, x, y) => [g.ox + x * g.s, g.oy + y * g.s];
@@ -52,7 +75,7 @@
   }
   function load(fresh) {
     return fetch(PV.STORE_URL + '?action=comments&file=' + encodeURIComponent(PV.cfg.file) + (fresh ? '&fresh=1' : ''))
-      .then(r => r.json()).then(d => { if (!d.ok) throw d.error; comments = d.comments; draw(); })
+      .then(r => r.json()).then(d => { if (!d.ok) throw d.error; comments = d.comments; loaded = true; if (on) draw(); tree(); })
       .catch(e => PV.say('Comments could not load' + (e ? ': ' + e : ''), true));
   }
   function post(body) {
@@ -143,7 +166,7 @@
     const t = textBox(box, 'Reply', send);
     const acts = $('div', 'acts');
     const done = $('button', '', isDone(c) ? 'Reopen' : 'Done');
-    done.onclick = () => { if (c.resolved) return PV.say('Resolved in Figma: reopen it there', true); PV.save('cdone|' + c.id, isDone(c) ? '0' : '1', ''); setTimeout(draw, 50); };
+    done.onclick = () => { if (c.resolved) return PV.say('Resolved in Figma: reopen it there', true); PV.save('cdone|' + c.id, isDone(c) ? '0' : '1', ''); setTimeout(() => { draw(); tree(); }, 50); };
     acts.appendChild(done);
     if (!rs.length && c.user) {           // edit = post the new text in the same place, then delete the old one (Figma has no edit)
       const ed = $('button', '', 'Edit');
@@ -160,6 +183,70 @@
     const go = $('button', 'go', 'Reply'); go.onclick = send;
     acts.append(del, go); box.appendChild(acts);
     place(box, X, Y);
+  }
+
+  // ---------- side panel: every comment of the prototype, app > board > thread ----------
+  const fold = JSON.parse(localStorage.getItem('pv-fold') || '{}');
+  const isOpen = (k, def) => (k in fold ? fold[k] : def);
+  function boards() {                     // board id -> { app, name } from the tracked changes (every current board has one)
+    const m = {}; for (const r of Object.values(PV.reg || {})) if (r && r.frameId && r.app) m[r.frameId] = { app: r.app, name: r.frame };
+    for (const a of PV.cfg.apps) if (!m[a.node]) m[a.node] = { app: a.key, name: a.label + ' start' };
+    return m;
+  }
+  function tree() {
+    const btn = document.getElementById('cmt');
+    const all = comments.filter(c => !c.parent), open = all.filter(c => !isDone(c));
+    if (btn) btn.textContent = open.length ? 'Comments ' + open.length : 'Comments';
+    if (!document.body.classList.contains('cpanel')) return;
+    const map = boards(), groups = {};
+    for (const c of all) {
+      const node = c.meta && c.meta.node_id, b = node && map[node];
+      const app = b ? b.app : 'other', board = node || 'none';
+      ((groups[app] = groups[app] || {})[board] = groups[app][board] || { name: b ? b.name : (node ? 'Board ' + node : 'Not on a board'), list: [] }).list.push(c);
+    }
+    let h = '<div class="hd"><b>Comments</b><span>' + open.length + ' open</span><button title="Close">×</button></div>' +
+      (loaded ? '' : '<div class="note">Loading comments...</div>') + (loaded && !all.length ? '<div class="note">No comments yet. Press C, then click or drag on the board.</div>' : '');
+    const apps = PV.cfg.apps.map(a => [a.key, a.label]).concat([['other', 'Other']]);
+    for (const [key, label] of apps) {
+      const g = groups[key]; if (!g) continue;
+      const n = Object.values(g).reduce((s, b) => s + b.list.filter(c => !isDone(c)).length, 0);
+      h += '<div class="fold app' + (isOpen('a|' + key, true) ? ' open' : '') + '" data-f="a|' + esc(key) + '"><i>▶</i>' + esc(label) + '<span class="n">' + n + '</span></div><div class="kids">';
+      for (const [bid, b] of Object.entries(g).sort((x, y) => String(x[1].name).localeCompare(String(y[1].name), undefined, { numeric: true }))) {
+        const list = b.list.slice().sort((x, y) => (isDone(x) - isDone(y)) || (x.at < y.at ? 1 : -1));
+        h += '<div class="fold board' + (isOpen('b|' + bid, false) ? ' open' : '') + '" data-f="b|' + esc(bid) + '"><i>▶</i>' + esc(b.name) +
+          '<span class="n">' + list.filter(c => !isDone(c)).length + '/' + list.length + '</span></div><div class="kids">';
+        for (const c of list) {
+          const s = split(c), rn = replies(c.id).length;
+          h += '<div class="item' + (isDone(c) ? ' done' : '') + '" data-id="' + esc(c.id) + '"><div class="av">' + esc((s.who || '?').slice(0, 1).toUpperCase()) +
+            '</div><div class="tx"><div class="t1"><b>' + esc(s.who) + '</b> ' + esc(s.text) + '</div><div class="t2">' + esc(when(c.at)) +
+            (rn ? ' · ' + rn + (rn > 1 ? ' replies' : ' reply') : '') + (isDone(c) ? ' · done' : '') + '</div></div></div>';
+        }
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+    const top = panelEl.scrollTop; panelEl.innerHTML = h; panelEl.scrollTop = top;
+  }
+  panelEl.addEventListener('click', e => {
+    if (e.target.closest('.hd button')) return panel(false);
+    const f = e.target.closest('.fold');
+    if (f) { const k = f.dataset.f, def = k.startsWith('a|'); fold[k] = !isOpen(k, def); localStorage.setItem('pv-fold', JSON.stringify(fold)); return tree(); }
+    const it = e.target.closest('.item'); if (!it) return;
+    const c = comments.find(x => x.id === it.dataset.id); if (!c || !c.meta || !c.meta.node_id) return;
+    const node = c.meta.node_id, b = boards()[node];
+    if (b) PV.go(b.app, node);
+    toggle(true); openId = c.id;
+    let tries = 0;                        // wait until the prototype shows that board, then open the thread
+    const wait = setInterval(() => { const v = PV.active();
+      if ((v && v.current === node) || ++tries > 40) { clearInterval(wait); needFrame().then(() => { openId = c.id; draw(); }); } }, 150);
+  });
+  let ppoll;
+  function panel(v) {
+    const open = v === undefined ? !document.body.classList.contains('cpanel') : v;
+    document.body.classList.toggle('cpanel', open);
+    clearInterval(ppoll);
+    if (open) { tree(); load(); ppoll = setInterval(() => load(), 30000); }
+    if (on) setTimeout(draw, 50);       // the board shrinks or grows with the panel
   }
 
   // ---------- comment mode ----------
@@ -185,7 +272,7 @@
     document.body.classList.toggle('cmode', on); document.body.classList.remove('panel'); openId = '';
     clearInterval(poll);
     if (on) { draw(); needFrame().then(() => { draw(); return load(); }); poll = setInterval(() => load(), 30000); }
-    else layer.innerHTML = '';
+    else { layer.innerHTML = ''; tree(); }
   }
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('textarea, input')) return;
@@ -195,5 +282,6 @@
   // keep the keyboard on this page so C works after clicking into the prototype (the prototype itself needs no keys)
   addEventListener('blur', () => setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') a.blur(); }, 0));
   addEventListener('resize', () => on && draw());
-  window.PVC = { toggle, reload: () => load(true) };
+  window.PVC = { toggle, panel, reload: () => load(true) };
+  setTimeout(() => load(), 3000);         // fill the count on the Comments button
 })();
