@@ -12,7 +12,7 @@
   #nav { position: fixed; inset: 0; z-index: 3; display: none; cursor: grab; }
   body.nav #nav { display: block; } body.cpanel #nav { right: 360px; }
   body.panning, body.panning * { cursor: grabbing !important; }
-  #zoom { display: none; } body.zoomed #zoom { display: inline-block; color: #F5C518; }
+  #bar #zoom { display: none; } body.zoomed #bar #zoom { display: inline-block; color: #F5C518; }
   #menu { position: fixed; z-index: 9; display: none; min-width: 170px; padding: 4px; border-radius: 8px; background: #151515; border: 1px solid #2f2f2f;
           box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 13px system-ui, sans-serif; }
   #menu div { padding: 6px 10px; border-radius: 5px; color: #ddd; cursor: pointer; } #menu div:hover { background: #242424; color: #fff; }
@@ -20,16 +20,16 @@
   #hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; padding: 4px 12px; border-radius: 10px;
           background: rgba(0,0,0,.75); color: #ccc; font: 12px system-ui, sans-serif; pointer-events: none; display: none; }
   body.nav #hint { display: block; }
-  #bar { position: fixed; top: 8px; left: 8px; display: flex; gap: 4px; align-items: center; z-index: 5;
+  #bar { position: fixed; top: 8px; left: 8px; display: flex; gap: 4px; align-items: center; z-index: 5; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none;
          padding: 4px; border-radius: 9px; background: rgba(12,12,12,.82); border: 1px solid #2a2a2a;
-         opacity: .35; transition: opacity .25s; }
+         opacity: .6; transition: opacity .25s; }
   #bar:hover, #bar.wake, body.panel #bar { opacity: 1; }
   #bar button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; color: #aaa; white-space: nowrap; }
   #bar button:hover { color: #fff; background: #1d1d1d; }
   #bar button.on { color: #fff; background: #262626; }
   #bar .n { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 3px; background: #F5C518; vertical-align: middle; }
-  #stat, #cmt { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
-  body.edit #stat, body.edit #cmt, body.commenter #cmt { display: inline-block; }
+  #bar #stat, #bar #cmt { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
+  body.edit #bar #stat, body.edit #bar #cmt, body.commenter #bar #cmt { display: inline-block; }
   #stat .c { color: #F5C518; } #stat .ok { color: #34D27A; } #stat .bad { color: #ff8a8a; }
   #panel { position: fixed; top: 52px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
            display: none; padding: 12px 14px; border-radius: 9px; background: #121212; border: 1px solid #2a2a2a; }
@@ -99,7 +99,7 @@
     ROLE = d.role; NAME = d.name; EDIT = ROLE === 'owner';
     document.body.classList.toggle('edit', EDIT); document.body.classList.toggle('commenter', ROLE === 'commenter');
     render();
-    const sc = document.createElement('script'); sc.src = 'comments.js?v=11'; document.body.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = 'comments.js?v=12'; document.body.appendChild(sc);
   }).catch(() => say('Could not check your link. Reload the page.', true));
 
   function start() {
@@ -352,7 +352,7 @@
       if (e.key === '-') { zoomAt(innerWidth / 2, innerHeight / 2, 0.8); }
     }
   });
-  addEventListener('keyup', e => { if (e.key === 'Control' || e.key === ' ') navOn(false); });
+  addEventListener('keyup', e => { if (e.key === 'Control' || e.key === ' ') navOn(false); if (e.key === 'Escape') menu.style.display = 'none'; });
   addEventListener('blur', () => navOn(false));
   addEventListener('resize', () => { const v = act(); if (v) applyZoom(v); });
   // right click on our layers: a small menu (inside the prototype itself right click belongs to Figma)

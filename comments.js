@@ -11,10 +11,10 @@
 
   const css = $('style', '', `
     #cm { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; }
-    #cbtn { position: fixed; right: 14px; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 7px; padding: 8px 14px 8px 11px;
-      border-radius: 20px; background: rgba(18,18,18,.92); border: 1px solid #333; color: #ddd; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    #cbtn { position: fixed; right: 14px; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 11px 18px 11px 14px;
+      border-radius: 20px; background: rgba(18,18,18,.92); border: 1px solid #333; color: #ddd; font: 600 15px system-ui, sans-serif; cursor: pointer;
       box-shadow: 0 4px 16px rgba(0,0,0,.5); user-select: none; }
-    #cbtn:hover { color: #fff; border-color: #555; } #cbtn svg { width: 17px; height: 17px; }
+    #cbtn:hover { color: #fff; border-color: #555; } #cbtn svg { width: 20px; height: 20px; }
     #cbtn kbd { font: 11px system-ui; color: #888; border: 1px solid #444; border-radius: 4px; padding: 0 5px; }
     body.cmode #cbtn { background: #F5C518; color: #111; border-color: #F5C518; } body.cmode #cbtn kbd { color: #333; border-color: #333; }
     body.cpanel #cbtn { right: 374px; }
