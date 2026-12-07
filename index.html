@@ -59,7 +59,7 @@
   const $ = id => document.getElementById(id);
   const bar = $('bar'), panel = $('panel'), note = $('note');
   const q = new URLSearchParams(location.search);
-  if (q.has('edit')) localStorage.setItem('pv-edit', '1');
+  if (q.has('edit')) { localStorage.setItem('pv-edit', '1'); const k = q.get('edit'); if (k && k !== '1') localStorage.setItem('pv-key', k); }
   if (q.has('view')) localStorage.removeItem('pv-edit');
   if (q.has('edit') || q.has('view')) history.replaceState(null, '', location.pathname + location.hash);
   const EDIT = localStorage.getItem('pv-edit') === '1';
@@ -93,13 +93,8 @@
     s.onclick = () => { document.body.classList.toggle('panel'); if (document.body.classList.contains('panel')) load(); };
     bar.appendChild(s);
     const c = document.createElement('button'); c.id = 'cmt'; c.textContent = 'Comment';
-    c.title = 'Open this board in Figma in a new tab, where C adds comments (Figma does not allow comments inside embeds)';
-    c.onclick = () => {
-      const app = cfg.apps.find(a => a.key === (location.hash.slice(1) || cfg.apps[0].key)) || cfg.apps[0];
-      const v = views[app.key], node = (v && v.current) || app.node;
-      window.open('https://www.figma.com/proto/' + encodeURIComponent(cfg.file) + '?node-id=' + node.replace(':', '-') +
-        '&starting-point-node-id=' + app.node.replace(':', '-') + '&scaling=contain', '_blank');
-    };
+    c.title = 'Comment mode (C). Click a spot or drag an area, type, Enter. Esc leaves.';
+    c.onclick = () => window.PVC && window.PVC.toggle();
     bar.appendChild(c);
     addEventListener('hashchange', route);
     route();
@@ -281,7 +276,13 @@
     if (r.frameId && v.current !== r.frameId) { if (v.ready) send(v, 'NAVIGATE_TO_FRAME_AND_CLOSE_OVERLAYS', { nodeId: r.frameId }); else v.go = r.frameId; }
     document.body.classList.remove('panel');
   });
+
+  // small API for comments.js
+  window.PV = { STORE_URL, EDIT, say, views, save: (id, v, f) => save(id, v, f),
+    get cfg() { return cfg; }, get marks() { return marks; },
+    active: () => views[location.hash.slice(1)] || null };
 }
 </script>
+<script src="comments.js"></script>
 </body>
 </html>
