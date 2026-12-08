@@ -72,6 +72,9 @@
 
   const panelEl = $('div'); panelEl.id = 'cp'; document.body.appendChild(panelEl);
   let loaded = false, on = false, comments = [], frames = JSON.parse(localStorage.getItem('pv-frames') || '{}'), openId = '', poll;
+  // what the person is typing lives here, not in the box, so a redraw (30 s refresh, zoom, resize) never closes or empties it
+  let drafting = null, editing = '', lastSig = '';
+  const replyText = {};
 
   // ---------- geometry: board coordinates <-> screen ----------
   function fit() {                        // board -> screen, including the page zoom (index.html: v.z, v.px, v.py)
@@ -90,7 +93,9 @@
   }
   function load(fresh) {
     return fetch(PV.STORE_URL + '?action=comments&key=' + encodeURIComponent(KEY) + '&file=' + encodeURIComponent(PV.cfg.file) + (fresh ? '&fresh=1' : ''))
-      .then(r => r.json()).then(d => { if (!d.ok) throw d.error; comments = d.comments; loaded = true; draw(); tree(); })
+      .then(r => r.json()).then(d => { if (!d.ok) throw d.error;
+        const sig = JSON.stringify(d.comments); if (loaded && sig === lastSig) return;   // nothing new: leave the screen alone
+        lastSig = sig; comments = d.comments; loaded = true; draw(); tree(); })
       .catch(e => PV.say('Comments could not load' + (e ? ': ' + e : ''), true));
   }
   function post(body) {
@@ -122,23 +127,33 @@
 
   // ---------- drawing ----------
   const showing = () => on || document.body.classList.contains('cpanel');
+  let wantFocus = false;
   function draw() {
+    const a = document.activeElement, ta = a && a.tagName === 'TEXTAREA' && layer.contains(a) ? a : null;
+    const keep = ta ? { k: ta.closest('.box').dataset.k, s: ta.selectionStart, e: ta.selectionEnd } : null;
     layer.innerHTML = '';
     if (!showing()) return;
     const g = fit();
     if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment · Ctrl + wheel: zoom · middle drag: move · C or Esc: leave' : 'Loading the board size...'));
     if (!g) return;
+    if (drafting && drafting.id !== g.id) drafting = null;   // the prototype moved to another board
+    if (drafting) composeBox(g);
     for (const c of roots()) {
       const r = region(c.meta);
       const [X, Y] = toScreen(g, r.px, r.py);
       const p = $('div', 'pin' + (isDone(c) ? ' done' : forClaude(c) ? ' cl' : '') + (openId === c.id ? ' sel' : ''), esc((split(c).who || '?').slice(0, 1).toUpperCase()));
       p.style.left = X + 'px'; p.style.top = Y + 'px'; p.title = split(c).text.slice(0, 80);
       p.onmousedown = e => e.stopPropagation();
-      p.onclick = e => { e.stopPropagation(); openId = openId === c.id ? '' : c.id; draw(); };
+      p.onclick = e => { e.stopPropagation(); openId = openId === c.id ? '' : c.id; editing = ''; drafting = null; draw(); };
       if (r.w && openId === c.id) area(g, r.x, r.y, r.w, r.h);
       layer.appendChild(p);
       if (openId === c.id) thread(c, X, Y);
     }
+    const nt = layer.querySelector('.box textarea');   // give the keyboard back to the box that had it, caret where it was
+    if (nt && (wantFocus || (keep && nt.closest('.box').dataset.k === keep.k))) {
+      nt.focus(); if (keep && !wantFocus) nt.setSelectionRange(keep.s, keep.e); else nt.setSelectionRange(nt.value.length, nt.value.length);
+    }
+    wantFocus = false;
   }
   function area(g, x, y, w, h) {
     const [X, Y] = toScreen(g, x, y), a = $('div', 'area');
@@ -153,57 +168,65 @@
     box.onmousedown = e => e.stopPropagation(); box.onclick = e => e.stopPropagation();
   }
   function nameField() { return null; }   // the name comes from the personal link (store script)
-  function textBox(box, ph, send) {
+  function textBox(box, ph, send, key) {   // key: where the typed text is kept (drafting, or replyText[thread id])
     const t = $('textarea'); t.placeholder = ph; box.appendChild(t);
-    t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') { openId = ''; draw(); } };
+    t.value = key === 'new' ? (drafting ? drafting.text : '') : (replyText[key] || '');
+    t.oninput = () => { if (key === 'new') { if (drafting) drafting.text = t.value; } else replyText[key] = t.value; };
+    t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+      if (e.key === 'Escape') { drafting = null; editing = ''; openId = ''; draw(); } };
     return t;
   }
   function author() { return ME; }
 
-  function compose(g, x, y, w, h, X, Y) {
-    draw();
+  function compose(g, x, y, w, h) {
+    drafting = { id: g.id, x, y, w, h, text: '' }; openId = ''; editing = ''; wantFocus = true; draw();
+  }
+  function composeBox(g) {
+    const d = drafting, { x, y, w, h } = d;
     if (w) area(g, x, y, w, h);
-    const box = $('div', 'box'), nf = nameField(box);
+    const [X, Y] = toScreen(g, x + w, y + h);
+    const box = $('div', 'box'); box.dataset.k = 'new';
     const send = () => {
-      const who = author(nf), text = t.value.trim(); if (!who || !text) return;
-      const body = { action: 'comment', frameId: g.id, x: Math.round(x + w), y: Math.round(y + h), text: (fc && fc.classList.contains('on') ? '@Claude ' : '') + text };   // area: pin = bottom-right corner
+      const text = t.value.trim(); if (!author() || !text || d.sending) return;
+      const body = { action: 'comment', frameId: d.id, x: Math.round(x + w), y: Math.round(y + h), text: (fc && fc.classList.contains('on') ? '@Claude ' : '') + text };   // area: pin = bottom-right corner
       if (w) Object.assign(body, { w: Math.round(w), h: Math.round(h) });
-      post(body).then(d => { openId = d.id; return load(true); }).catch(() => {});
+      d.sending = true;
+      post(body).then(r => { if (drafting === d) drafting = null; openId = r.id; return load(true); }).catch(() => { d.sending = false; });
     };
-    const t = textBox(box, 'Add a comment', send);
+    const t = textBox(box, 'Add a comment', send, 'new');
     const acts = $('div', 'acts'), cancel = $('button', '', 'Cancel'), go = $('button', 'go', 'Post');
     const fc = OWNER ? $('button', 'fc' + (localStorage.getItem('pv-fc') === '1' ? ' on' : ''), 'For Claude') : null;
     if (fc) { fc.title = 'Claude reads it, makes the change, replies here and marks it Done';
       fc.onclick = () => { fc.classList.toggle('on'); localStorage.setItem('pv-fc', fc.classList.contains('on') ? '1' : '0'); t.focus(); }; acts.append(fc); }
-    cancel.onclick = () => draw(); go.onclick = send; acts.append(cancel, go); box.appendChild(acts);
-    place(box, X, Y); (nf || t).focus();
+    cancel.onclick = () => { drafting = null; draw(); }; go.onclick = send; acts.append(cancel, go); box.appendChild(acts);
+    place(box, X, Y);
   }
 
   function thread(c, X, Y) {
-    const box = $('div', 'box'), rs = replies(c.id);
+    const box = $('div', 'box'), rs = replies(c.id); box.dataset.k = c.id;
     for (const m of [c, ...rs]) { const s = split(m); box.appendChild($('div', 'msg', '<span class="who">' + esc(s.who) + '</span><span class="when">' + esc(when(m.at)) + '</span><div>' + esc(s.text).replace(/\n/g, '<br>') + '</div>')); }
-    const nf = nameField(box);
-    const send = () => { const who = author(nf), text = t.value.trim(); if (!who || !text) return;
-      post({ action: 'comment', parent: c.id, text }).then(() => load(true)).catch(() => {}); };
-    const t = textBox(box, 'Reply', send);
+    const send = () => { const text = t.value.trim(); if (!author() || !text) return;
+      post({ action: 'comment', parent: c.id, text }).then(() => { delete replyText[c.id]; return load(true); }).catch(() => {}); };
+    const t = textBox(box, editing === c.id ? 'Edit' : 'Reply', () => go.onclick(), c.id);
     const acts = $('div', 'acts');
     if (OWNER) { const done = $('button', '', isDone(c) ? 'Reopen' : 'Done');
       done.onclick = () => { if (c.resolved) return PV.say('Resolved in Figma: reopen it there', true); PV.save('cdone|' + c.id, isDone(c) ? '0' : '1', ''); setTimeout(() => { draw(); tree(); }, 50); };
       acts.appendChild(done); }
     const mine = split(c).who === ME && /^[^:\n]{1,40}: /.test(c.msg || '');
+    const go = $('button', 'go', 'Reply'); go.onclick = send;
     if (!rs.length && mine) {             // edit = post the new text in the same place, then the old one is deleted (Figma has no edit)
-      const ed = $('button', '', 'Edit');
-      ed.onclick = () => { const s = split(c); t.value = s.text; t.focus();
-        go.textContent = 'Save'; go.onclick = () => { const text = t.value.trim(); if (!text) return;
-          const m = c.meta, rg = region(m), body = { action: 'comment', frameId: m.node_id, x: rg.x + rg.w, y: rg.y + rg.h, text, replaces: c.id };
-          if (m.region_width) Object.assign(body, { w: m.region_width, h: m.region_height });
-          post(body).then(d => { openId = d.id; return load(true); }).catch(() => {}); }; };
-      acts.appendChild(ed);
+      const save = () => { const text = t.value.trim(); if (!text) return;
+        const m = c.meta, rg = region(m), body = { action: 'comment', frameId: m.node_id, x: rg.x + rg.w, y: rg.y + rg.h, text, replaces: c.id };
+        if (m.region_width) Object.assign(body, { w: m.region_width, h: m.region_height });
+        post(body).then(d => { editing = ''; delete replyText[c.id]; openId = d.id; return load(true); }).catch(() => {}); };
+      if (editing === c.id) { go.textContent = 'Save'; go.onclick = save; }
+      else { const ed = $('button', '', 'Edit');
+        ed.onclick = () => { editing = c.id; replyText[c.id] = split(c).text; wantFocus = true; draw(); };
+        acts.appendChild(ed); }
     }
     const del = $('button', '', 'Delete'); if (!OWNER && !mine) del.style.display = 'none';
     del.onclick = () => { if (del.dataset.sure) { post({ action: 'delete', id: c.id }).then(() => { openId = ''; return load(true); }).catch(() => {}); }
       else { del.dataset.sure = '1'; del.textContent = 'Delete: sure?'; } };
-    const go = $('button', 'go', 'Reply'); go.onclick = send;
     acts.append(del, go); box.appendChild(acts);
     place(box, X, Y);
   }
@@ -281,7 +304,7 @@
     document.body.classList.toggle('cpanel', open);
     clearInterval(ppoll);
     if (open) { tree(); load(); ppoll = setInterval(() => load(), 30000); }
-    else openId = '';
+    else { openId = ''; editing = ''; }
     tree(); setTimeout(() => needFrame().then(draw), 50);   // the board shrinks or grows with the panel
   }
 
@@ -289,7 +312,7 @@
   let start = null, drag = null;
   layer.addEventListener('mousedown', e => {
     if (e.button !== 0) return; const g = fit(); if (!g) return;
-    openId = ''; start = { X: e.clientX, Y: e.clientY, g }; draw(); drag = area(g, ...toBoard(g, e.clientX, e.clientY), 0, 0);
+    openId = ''; editing = ''; drafting = null; start = { X: e.clientX, Y: e.clientY, g }; draw(); drag = area(g, ...toBoard(g, e.clientX, e.clientY), 0, 0);
   });
   addEventListener('mousemove', e => {
     if (!start || !drag) return;
@@ -305,7 +328,7 @@
   });
   function toggle(v) {
     on = v === undefined ? !on : v;
-    document.body.classList.toggle('cmode', on); document.body.classList.remove('panel'); openId = '';
+    document.body.classList.toggle('cmode', on); document.body.classList.remove('panel'); openId = ''; editing = ''; drafting = null;
     clearInterval(poll);
     if (on) { draw(); needFrame().then(() => { draw(); return load(); }); poll = setInterval(() => load(), 30000); }
     else { draw(); tree(); }
@@ -313,7 +336,7 @@
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('textarea, input')) return;
     if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); }
-    if (e.key === 'Escape') { if (on) toggle(false); else if (openId) { openId = ''; draw(); } }
+    if (e.key === 'Escape') { if (on) toggle(false); else if (openId) { openId = ''; editing = ''; draw(); } }
   });
   // keep the keyboard on this page so C works after clicking into the prototype (the prototype itself needs no keys)
   addEventListener('blur', () => setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') a.blur(); }, 0));
