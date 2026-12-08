@@ -99,7 +99,7 @@
     ROLE = d.role; NAME = d.name; EDIT = ROLE === 'owner';
     document.body.classList.toggle('edit', EDIT); document.body.classList.toggle('commenter', ROLE === 'commenter');
     render();
-    const sc = document.createElement('script'); sc.src = 'comments.js?v=12'; document.body.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = 'comments.js?v=14'; document.body.appendChild(sc);
   }).catch(() => say('Could not check your link. Reload the page.', true));
 
   function start() {

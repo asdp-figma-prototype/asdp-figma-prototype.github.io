@@ -74,7 +74,7 @@
   let loaded = false, on = false, comments = [], frames = JSON.parse(localStorage.getItem('pv-frames') || '{}'), openId = '', poll;
   // what the person is typing lives here, not in the box, so a redraw (30 s refresh, zoom, resize) never closes or empties it
   let drafting = null, editing = '', lastSig = '';
-  const replyText = {};
+  const replyText = {}, busy = new Set();   // busy: threads with a reply or edit on its way to Figma
 
   // ---------- geometry: board coordinates <-> screen ----------
   function fit() {                        // board -> screen, including the page zoom (index.html: v.z, v.px, v.py)
@@ -134,7 +134,7 @@
     layer.innerHTML = '';
     if (!showing()) return;
     const g = fit();
-    if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment · Ctrl + wheel: zoom · middle drag: move · C or Esc: leave' : 'Loading the board size...'));
+    if (on) layer.appendChild($('div', 'hint', g ? 'Click a spot or drag an area to comment · Ctrl + wheel: zoom · middle drag: move · V: leave' : 'Loading the board size...'));
     if (!g) return;
     if (drafting && drafting.id !== g.id) drafting = null;   // the prototype moved to another board
     if (drafting) composeBox(g);
@@ -160,11 +160,15 @@
     Object.assign(a.style, { left: X + 'px', top: Y + 'px', width: w * g.s + 'px', height: h * g.s + 'px' });
     layer.appendChild(a); return a;
   }
-  function place(box, X, Y) {
+  function place(box, X, Y) {             // always fully on screen: right of the pin, or left of it when there is no room
     layer.appendChild(box);
-    const w = 300, h = box.offsetHeight;
-    box.style.left = Math.min(innerWidth - w - 10, Math.max(10, X + 14)) + 'px';
-    box.style.top = Math.min(innerHeight - h - 10, Math.max(56, Y - 10)) + 'px';
+    const W = layer.clientWidth, H = layer.clientHeight, TOP = 56, M = 10;   // the layer stops at the side panel when it is open
+    box.style.maxHeight = Math.max(80, H - TOP - M - 22) + 'px'; box.style.overflowY = 'auto';   // a long thread scrolls inside the box (22 = padding + border)
+    const w = box.offsetWidth, h = box.offsetHeight;
+    let L = X + 34;                       // the pin covers X .. X + 26
+    if (L + w > W - M) L = X - 8 - w;
+    box.style.left = Math.max(M, Math.min(W - w - M, L)) + 'px';
+    box.style.top = Math.max(TOP, Math.min(H - h - M, Y - 10)) + 'px';
     box.onmousedown = e => e.stopPropagation(); box.onclick = e => e.stopPropagation();
   }
   function nameField() { return null; }   // the name comes from the personal link (store script)
@@ -205,8 +209,9 @@
   function thread(c, X, Y) {
     const box = $('div', 'box'), rs = replies(c.id); box.dataset.k = c.id;
     for (const m of [c, ...rs]) { const s = split(m); box.appendChild($('div', 'msg', '<span class="who">' + esc(s.who) + '</span><span class="when">' + esc(when(m.at)) + '</span><div>' + esc(s.text).replace(/\n/g, '<br>') + '</div>')); }
-    const send = () => { const text = t.value.trim(); if (!author() || !text) return;
-      post({ action: 'comment', parent: c.id, text }).then(() => { delete replyText[c.id]; return load(true); }).catch(() => {}); };
+    const send = () => { const text = t.value.trim(); if (!author() || !text || busy.has(c.id)) return;   // Enter twice = one reply
+      busy.add(c.id);
+      post({ action: 'comment', parent: c.id, text }).then(() => { delete replyText[c.id]; return load(true); }).catch(() => {}).then(() => busy.delete(c.id)); };
     const t = textBox(box, editing === c.id ? 'Edit' : 'Reply', () => go.onclick(), c.id);
     const acts = $('div', 'acts');
     if (OWNER) { const done = $('button', '', isDone(c) ? 'Reopen' : 'Done');
@@ -215,10 +220,11 @@
     const mine = split(c).who === ME && /^[^:\n]{1,40}: /.test(c.msg || '');
     const go = $('button', 'go', 'Reply'); go.onclick = send;
     if (!rs.length && mine) {             // edit = post the new text in the same place, then the old one is deleted (Figma has no edit)
-      const save = () => { const text = t.value.trim(); if (!text) return;
+      const save = () => { const text = t.value.trim(); if (!text || busy.has(c.id)) return;
         const m = c.meta, rg = region(m), body = { action: 'comment', frameId: m.node_id, x: rg.x + rg.w, y: rg.y + rg.h, text, replaces: c.id };
         if (m.region_width) Object.assign(body, { w: m.region_width, h: m.region_height });
-        post(body).then(d => { editing = ''; delete replyText[c.id]; openId = d.id; return load(true); }).catch(() => {}); };
+        busy.add(c.id);
+        post(body).then(d => { editing = ''; delete replyText[c.id]; openId = d.id; return load(true); }).catch(() => {}).then(() => busy.delete(c.id)); };
       if (editing === c.id) { go.textContent = 'Save'; go.onclick = save; }
       else { const ed = $('button', '', 'Edit');
         ed.onclick = () => { editing = c.id; replyText[c.id] = split(c).text; wantFocus = true; draw(); };
@@ -245,11 +251,13 @@
     return m;
   }
   function tree() {
-    const btn = document.getElementById('cmt');
-    const all = comments.filter(c => !c.parent), open = all.filter(c => !isDone(c));
+    const btn = document.getElementById('cmt'), map = boards();
+    // only comments on boards of the prototypes: other Figma pages, page canvas and old boards cannot be opened here (still in Figma)
+    const onProto = c => { const n = c.meta && c.meta.node_id, b = n && map[n]; return !!(b && !b.old); };
+    const all = comments.filter(c => !c.parent && onProto(c)), open = all.filter(c => !isDone(c));
     if (btn) btn.innerHTML = (open.length ? 'Comments ' + open.length : 'Comments') + '<span class="sw"></span>';
     if (!document.body.classList.contains('cpanel')) return;
-    const map = boards(), groups = {};
+    const groups = {};
     for (const c of all) {
       const node = c.meta && c.meta.node_id, b = node && map[node];
       const app = b ? b.app : 'other', board = node || 'none';
@@ -293,7 +301,7 @@
     const c = comments.find(x => x.id === it.dataset.id); if (!c || !c.meta || !c.meta.node_id) return;
     const node = c.meta.node_id, b = boards()[node];
     if (b) PV.go(b.app, node);
-    toggle(true); openId = c.id;
+    openId = c.id; drafting = null; editing = '';   // just show the thread: the mouse stays a normal pointer (no comment mode)
     let tries = 0;                        // wait until the prototype shows that board, then open the thread
     const wait = setInterval(() => { const v = PV.active();
       if ((v && v.current === node) || ++tries > 40) { clearInterval(wait); needFrame().then(() => { openId = c.id; draw(); }); } }, 150);
@@ -322,8 +330,12 @@
   addEventListener('mouseup', e => {
     if (!start) return; const { X, Y, g } = start; start = null; if (drag) { drag.remove(); drag = null; }
     const big = Math.abs(e.clientX - X) > 8 && Math.abs(e.clientY - Y) > 8;
-    if (!big) { const [x, y] = toBoard(g, X, Y); return compose(g, x, y, 0, 0, X, Y); }
+    const [bx0, by0] = toScreen(g, 0, 0), [bx1, by1] = toScreen(g, g.w, g.h);
+    const onBoard = (px, py) => px >= bx0 && px <= bx1 && py >= by0 && py <= by1;
+    if (!big) { if (!onBoard(X, Y)) return draw();   // a click on the dark margin is not a comment
+      const [x, y] = toBoard(g, X, Y); return compose(g, x, y, 0, 0, X, Y); }
     const [x1, y1] = toBoard(g, Math.min(X, e.clientX), Math.min(Y, e.clientY)), [x2, y2] = toBoard(g, Math.max(X, e.clientX), Math.max(Y, e.clientY));
+    if (x2 - x1 < 1 || y2 - y1 < 1) return draw();   // the whole area lies off the board
     compose(g, x1, y1, x2 - x1, y2 - y1, Math.max(X, e.clientX), Math.max(Y, e.clientY));
   });
   function toggle(v) {
@@ -335,8 +347,13 @@
   }
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('textarea, input')) return;
-    if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); }
-    if (e.key === 'Escape') { if (on) toggle(false); else if (openId) { openId = ''; editing = ''; draw(); } }
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    if ((e.key === 'c' || e.key === 'C') && plain) { e.preventDefault(); toggle(); }
+    if ((e.key === 'v' || e.key === 'V') && plain && on) { e.preventDefault(); toggle(false); }   // V = back to the normal pointer, as in Figma
+    if (e.key === 'Escape') {             // first Esc closes the open box, the next one leaves comment mode
+      if (drafting || openId) { drafting = null; openId = ''; editing = ''; draw(); }
+      else if (on) toggle(false);
+    }
   });
   // keep the keyboard on this page so C works after clicking into the prototype (the prototype itself needs no keys)
   addEventListener('blur', () => setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') a.blur(); }, 0));
@@ -349,7 +366,10 @@
   cbtn.id = 'cbtn'; cbtn.title = 'Comment mode: click a spot or drag an area'; cbtn.onclick = () => toggle(); document.body.appendChild(cbtn);
   function commentAt(X, Y) {
     if (!on) toggle(true);
-    needFrame().then(() => { const g = fit(); if (!g) return; const [x, y] = toBoard(g, X, Y); compose(g, x, y, 0, 0, X, Y); });
+    needFrame().then(() => { const g = fit(); if (!g) return;
+      const [bx0, by0] = toScreen(g, 0, 0), [bx1, by1] = toScreen(g, g.w, g.h);
+      if (X < bx0 || X > bx1 || Y < by0 || Y > by1) return PV.say('Right click on the board to comment there');
+      const [x, y] = toBoard(g, X, Y); compose(g, x, y, 0, 0, X, Y); });
   }
   layer.addEventListener('contextmenu', e => { if (e.target.closest('.box')) return; e.preventDefault(); e.stopPropagation(); PV.openMenu(e.clientX, e.clientY); });
   window.PVC = { toggle, panel, reload: () => load(true), redraw: () => draw(), commentAt };
