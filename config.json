@@ -15,7 +15,7 @@
     { "key": "v-rfid", "label": "Development Offerings", "group": "Ventuz", "node": "2313:7137" },
     { "key": "v-operation", "label": "Build Your Operation", "group": "Ventuz", "node": "2313:3671" }
   ],
-  "groups": { "": "Wireframes", "Ventuz": "Ventuz" },
+  "groups": { "Ventuz": "Ventuz" },
   "tag": {
     "updated": [
       "1485:38",
