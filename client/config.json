@@ -1,6 +1,6 @@
 {
   "title": "ASDP Prototypes",
-  "file": "0b7xRE4b2TpSRXgGdTqsoo",
+  "file": "djGmqVg50tlwk2HJQSe8Om",
   "apps": [
     {
       "key": "presentation",
@@ -26,6 +26,11 @@
       "key": "rfid",
       "label": "Development Offerings",
       "node": "791:717"
+    },
+    {
+      "key": "operation",
+      "label": "Build Your Operation",
+      "node": "2919:4030"
     }
   ],
   "tag": {
