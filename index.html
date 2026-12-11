@@ -20,18 +20,21 @@
   #hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; padding: 4px 12px; border-radius: 10px;
           background: rgba(0,0,0,.75); color: #ccc; font: 12px system-ui, sans-serif; pointer-events: none; display: none; }
   body.nav #hint { display: block; }
-  #bar { position: fixed; top: 8px; left: 8px; display: flex; gap: 4px; align-items: center; z-index: 5; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none;
+  #bar { position: fixed; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; z-index: 5; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none;
          padding: 4px; border-radius: 9px; background: rgba(12,12,12,.82); border: 1px solid #2a2a2a;
          opacity: .6; transition: opacity .25s; }
   #bar:hover, #bar.wake, body.panel #bar { opacity: 1; }
   #bar button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; color: #aaa; white-space: nowrap; }
   #bar button:hover { color: #fff; background: #1d1d1d; }
   #bar button.on { color: #fff; background: #262626; }
+  #bar .tabs { display: flex; gap: 4px; align-items: center; }
+  #bar .tabs + .tabs { border-top: 1px solid #222; padding-top: 2px; }
+  #bar .grp { width: 74px; flex: none; padding: 0 6px; color: #666; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
   #bar .n { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 3px; background: #F5C518; vertical-align: middle; }
   #bar #stat, #bar #cmt { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
   body.edit #bar #stat, body.edit #bar #cmt, body.commenter #bar #cmt { display: inline-block; }
   #stat .c { color: #F5C518; } #stat .ok { color: #34D27A; } #stat .bad { color: #ff8a8a; }
-  #panel { position: fixed; top: 52px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
+  #panel { position: fixed; top: 86px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
            display: none; padding: 12px 14px; border-radius: 9px; background: #121212; border: 1px solid #2a2a2a; }
   body.panel #panel { display: block; }
   #panel h4 { margin: 12px 0 4px; font-size: 11px; letter-spacing: .08em; color: #888; text-transform: uppercase; }
@@ -99,27 +102,37 @@
     ROLE = d.role; NAME = d.name; EDIT = ROLE === 'owner';
     document.body.classList.toggle('edit', EDIT); document.body.classList.toggle('commenter', ROLE === 'commenter');
     render();
-    const sc = document.createElement('script'); sc.src = 'comments.js?v=14'; document.body.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = 'comments.js?v=15'; document.body.appendChild(sc);
   }).catch(() => say('Could not check your link. Reload the page.', true));
 
   function start() {
     document.title = cfg.title || 'Prototypes';
     for (const k in cfg.tag) cfg.tag[k].forEach(v => { canon[v] = cfg.tag[k][0]; });
     for (const k in cfg.dot) cfg.dot[k].forEach(v => { canon[v] = cfg.dot[k][0]; });
+    // two rows of tabs: the wireframes (no group) on top, the designers' Ventuz copies (group "Ventuz") under them
+    const rows = {};
     cfg.apps.forEach(a => {
+      const g = a.group || '';
+      a.title = g ? a.label + ' (' + g + ')' : a.label;   // full name for the status list and comments
+      if (!rows[g]) {
+        rows[g] = document.createElement('div'); rows[g].className = 'tabs';
+        const t = document.createElement('span'); t.className = 'grp'; t.textContent = (cfg.groups && cfg.groups[g]) || g || 'Wireframes';
+        rows[g].appendChild(t); bar.appendChild(rows[g]);
+      }
       const b = document.createElement('button');
-      b.textContent = a.label; b.dataset.key = a.key;
+      b.textContent = a.label; b.dataset.key = a.key; b.title = a.title;
       b.onclick = () => { location.hash = a.key; };
-      bar.appendChild(b);
+      rows[g].appendChild(b);
     });
+    const top = rows[''] || bar;
     const s = document.createElement('button'); s.id = 'stat'; s.title = 'What is updated, presented and reviewed';
     s.onclick = () => { document.body.classList.toggle('panel'); if (document.body.classList.contains('panel')) load(); };
-    bar.appendChild(s);
-    const z = document.createElement('button'); z.id = 'zoom'; z.title = 'Back to fit (0)'; z.onclick = resetZoom; bar.appendChild(z);
+    top.appendChild(s);
+    const z = document.createElement('button'); z.id = 'zoom'; z.title = 'Back to fit (0)'; z.onclick = resetZoom; top.appendChild(z);
     const c = document.createElement('button'); c.id = 'cmt'; c.innerHTML = 'Comments<span class="sw"></span>'; c.title = 'Show or hide all comments (C: comment mode)';
     c.title = 'All comments of the prototype. C = comment mode: click a spot or drag an area, type, Enter.';
     c.onclick = () => window.PVC && window.PVC.panel();
-    bar.appendChild(c);
+    top.appendChild(c);
     addEventListener('hashchange', route);
     route();
     load();
@@ -270,12 +283,12 @@
     const open = all.filter(i => !i.reviewed || !i.presented), done = all.filter(i => i.reviewed && i.presented);
     for (const app of cfg.apps) {
       const list = open.filter(i => i.app === app.key);
-      if (list.length) h += '<h4>' + esc(app.label) + '</h4>' + list.map(row).join('');
+      if (list.length) h += '<h4>' + esc(app.title || app.label) + '</h4>' + list.map(row).join('');
     }
     if (!open.length) h += '<div class="empty">Nothing open. Everything is reviewed and presented.</div>';
     if (done.length) {
       h += '<details><summary>Done (' + done.length + ')</summary>';
-      for (const app of cfg.apps) { const list = done.filter(i => i.app === app.key); if (list.length) h += '<h4>' + esc(app.label) + '</h4>' + list.map(row).join(''); }
+      for (const app of cfg.apps) { const list = done.filter(i => i.app === app.key); if (list.length) h += '<h4>' + esc(app.title || app.label) + '</h4>' + list.map(row).join(''); }
       h += '</details>';
     }
     const wasOpen = panel.querySelector('details') && panel.querySelector('details').open, top = panel.scrollTop;

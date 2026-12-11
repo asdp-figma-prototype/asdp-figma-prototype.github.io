@@ -265,7 +265,7 @@
     }
     let h = '<div class="hd"><b>Comments</b><span>' + open.length + ' open</span><button title="Close">×</button></div>' +
       (loaded ? '' : '<div class="note">Loading comments...</div>') + (loaded && !all.length ? '<div class="note">No comments yet. Press C, then click or drag on the board.</div>' : '');
-    const apps = PV.cfg.apps.map(a => [a.key, a.label]).concat([['other', 'Other']]);
+    const apps = PV.cfg.apps.map(a => [a.key, a.title || a.label]).concat([['other', 'Other']]);
     for (const [key, label] of apps) {
       const g = groups[key]; if (!g) continue;
       const n = Object.values(g).reduce((s, b) => s + b.list.filter(c => !isDone(c)).length, 0);

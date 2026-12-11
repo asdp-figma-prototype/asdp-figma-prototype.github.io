@@ -2,42 +2,20 @@
   "title": "Prototypes",
   "file": "9V6YcsKXQJRMh5nxuncPf3",
   "apps": [
-    {
-      "key": "presentation",
-      "label": "Presentation",
-      "node": "812:5"
-    },
-    {
-      "key": "timeline",
-      "label": "Timeline",
-      "node": "782:5"
-    },
-    {
-      "key": "masterplan",
-      "label": "Masterplan",
-      "node": "614:123"
-    },
-    {
-      "key": "ventuz",
-      "label": "Masterplan Ventuz",
-      "node": "1931:846"
-    },
-    {
-      "key": "book",
-      "label": "Book",
-      "node": "790:4"
-    },
-    {
-      "key": "rfid",
-      "label": "Development Offerings",
-      "node": "791:717"
-    },
-    {
-      "key": "operation",
-      "label": "Build Your Operation",
-      "node": "523:4"
-    }
+    { "key": "presentation", "label": "Presentation", "node": "812:5" },
+    { "key": "timeline", "label": "Timeline", "node": "782:5" },
+    { "key": "masterplan", "label": "Masterplan", "node": "614:123" },
+    { "key": "book", "label": "Book", "node": "790:4" },
+    { "key": "rfid", "label": "Development Offerings", "node": "791:717" },
+    { "key": "operation", "label": "Build Your Operation", "node": "523:4" },
+    { "key": "v-presentation", "label": "Presentation", "group": "Ventuz", "node": "2313:5292" },
+    { "key": "v-timeline", "label": "Timeline", "group": "Ventuz", "node": "2313:3755" },
+    { "key": "ventuz", "label": "Masterplan", "group": "Ventuz", "node": "1931:846" },
+    { "key": "v-book", "label": "Book", "group": "Ventuz", "node": "2346:2733" },
+    { "key": "v-rfid", "label": "Development Offerings", "group": "Ventuz", "node": "2313:7137" },
+    { "key": "v-operation", "label": "Build Your Operation", "group": "Ventuz", "node": "2313:3671" }
   ],
+  "groups": { "": "Wireframes", "Ventuz": "Ventuz" },
   "tag": {
     "updated": [
       "1485:38",
