@@ -34,7 +34,7 @@
   #bar #stat, #bar #cmt { margin-left: 4px; border-left: 1px solid #2a2a2a; display: none; }
   body.edit #bar #stat, body.edit #bar #cmt, body.commenter #bar #cmt { display: inline-block; }
   #stat .c { color: #F5C518; } #stat .ok { color: #34D27A; } #stat .bad { color: #ff8a8a; }
-  #panel { position: fixed; top: 86px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
+  #panel { position: fixed; top: 52px; left: 8px; z-index: 6; width: 460px; max-height: calc(100% - 70px); overflow: auto;
            display: none; padding: 12px 14px; border-radius: 9px; background: #121212; border: 1px solid #2a2a2a; }
   body.panel #panel { display: block; }
   #panel h4 { margin: 12px 0 4px; font-size: 11px; letter-spacing: .08em; color: #888; text-transform: uppercase; }
@@ -109,15 +109,16 @@
     document.title = cfg.title || 'Prototypes';
     for (const k in cfg.tag) cfg.tag[k].forEach(v => { canon[v] = cfg.tag[k][0]; });
     for (const k in cfg.dot) cfg.dot[k].forEach(v => { canon[v] = cfg.dot[k][0]; });
-    // two rows of tabs: the wireframes (no group) on top, the designers' Ventuz copies (group "Ventuz") under them
+    // one row of tabs per group; with one group (normal case) no row label. Wireframe / Ventuz is a switch inside each Figma board.
     const rows = {};
+    const groups = new Set(cfg.apps.map(a => a.group || ''));
     cfg.apps.forEach(a => {
       const g = a.group || '';
       a.title = g ? a.label + ' (' + g + ')' : a.label;   // full name for the status list and comments
       if (!rows[g]) {
         rows[g] = document.createElement('div'); rows[g].className = 'tabs';
-        const t = document.createElement('span'); t.className = 'grp'; t.textContent = (cfg.groups && cfg.groups[g]) || g || 'Wireframes';
-        rows[g].appendChild(t); bar.appendChild(rows[g]);
+        if (groups.size > 1) { const t = document.createElement('span'); t.className = 'grp'; t.textContent = (cfg.groups && cfg.groups[g]) || g || 'Wireframes'; rows[g].appendChild(t); }
+        bar.appendChild(rows[g]);
       }
       const b = document.createElement('button');
       b.textContent = a.label; b.dataset.key = a.key; b.title = a.title;
@@ -142,7 +143,8 @@
 
   // ---------- tabs ----------
   function route() {
-    const key = location.hash.slice(1) || localStorage.getItem('pv-tab') || cfg.apps[0].key;
+    let key = location.hash.slice(1) || localStorage.getItem('pv-tab') || cfg.apps[0].key;
+    if (cfg.aliases && cfg.aliases[key]) key = cfg.aliases[key];   // old links (#ventuz, #v-book ...) open the app itself
     const app = cfg.apps.find(a => a.key === key) || cfg.apps[0];
     if (location.hash.slice(1) !== app.key) history.replaceState(null, '', '#' + app.key);
     show(app);
